@@ -880,9 +880,35 @@ def _sentence_question_analysis_legacy(
     }
 
 
+def _judgment_movements(process: dict) -> list[tuple[int, dict]]:
+    """Movimentos que são de fato julgamento, pela mesma classificação do autômato.
+
+    A busca pela palavra "sentença" confundia atos preparatórios ("Conclusos os autos para
+    julgamento Proferir sentença") com a decisão, e não achava julgamentos escritos sem essa
+    palavra ("Homologada a transação", "Julgado(s) procedente(s)").
+    """
+    try:
+        from trt18_collector.movimentos_tpu import Categoria, classificar_movimento
+    except ImportError:  # sem o package do coletor: busca textual, sem os atos preparatórios
+        return [
+            (index, movement) for index, movement in _matching_movements(process, {"sentenc"})
+            if not _normalize_text(_format_value(movement.get("descricao"))).startswith(
+                ("conclusos", "encerrada a conclusao", "juntada"))
+        ]
+    matches = []
+    for index, movement in enumerate(_list_value(process.get("movimentacoes"))):
+        if not isinstance(movement, dict):
+            continue
+        descricao = _format_value(movement.get("descricao"))
+        categoria, _ = classificar_movimento(descricao)
+        if categoria == Categoria.JULGAMENTO or _normalize_text(descricao).startswith("sentenc"):
+            matches.append((index, movement))
+    return sorted(matches, key=lambda item: _movement_sort_key(item[1]))
+
+
 def _sentence_question_analysis(process: dict, rag_context: dict | None = None) -> dict:
     sentence_documents = _matching_documents(process, {"sentenc", "decis"})
-    sentence_movements = _matching_movements(process, {"sentenc"})
+    sentence_movements = _judgment_movements(process)
     facts: list[dict[str, str]] = []
 
     for index, document in sentence_documents:
