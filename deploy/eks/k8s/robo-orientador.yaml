@@ -55,7 +55,7 @@ spec:
             requests: { cpu: 10m, memory: 32Mi }
             limits: { cpu: 200m, memory: 128Mi }
         - name: api
-          image: 248189947068.dkr.ecr.us-east-1.amazonaws.com/robo-orientador:api-20261117-1920
+          image: 248189947068.dkr.ecr.us-east-1.amazonaws.com/robo-orientador:api-20261130-1859
           env:
             - { name: AWS_REGION, value: us-east-1 }
             - { name: AWS_DEFAULT_REGION, value: us-east-1 }

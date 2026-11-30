@@ -83,7 +83,49 @@ def build_meta_block(process: dict | None) -> str | None:
     diagnosis = diagnose_process(process)
     if diagnosis is None:
         return None
-    return diagnosis.texto()
+    return diagnosis.texto() + _orientation_block(diagnosis)
+
+
+_PERGUNTA_IMPACTO = "Qual movimento está impactando na meta? O que preciso fazer para parar de constar lá?"
+_PERGUNTA_ALGUM = "Algum desses movimentos está impactando em alguma das metas?"
+
+
+def _orientation_block(diagnosis) -> str:
+    """Orientação fixa ao fim da consulta, calculada pelas regras, e perguntas sugeridas.
+
+    Quando o processo pesa contra uma meta, o texto do diagnóstico já diz o que o retira do
+    cômputo; nos demais casos, a consulta terminava sem orientação ao servidor.
+    """
+    status = {m.status for m in diagnosis.metas}
+    pendente_no_acervo = str(getattr(diagnosis, "situacao_automato", "")).upper() == "PENDENTE"
+    nao_encerrar = (" Ele segue em andamento (por exemplo, na liquidação ou na execução); a baixa só "
+                    "deve ser registrada quando o processo for de fato encerrado.") if pendente_no_acervo else ""
+
+    if diagnosis.consta_em_alguma_meta:
+        orientation = ""
+        sugestoes = [_PERGUNTA_IMPACTO, "Quais as 5 últimas movimentações?", "Qual foi a primeira movimentação?"]
+    else:
+        if "INCONCLUSIVO" in status:
+            orientation = ("Orientação: o histórico eletrônico não permite concluir se o processo já foi "
+                           "julgado. Confira nos autos, inclusive no período anterior à digitalização, se houve "
+                           "sentença ou baixa.")
+        elif status == {"NAO_SE_APLICA"}:
+            orientation = ("Orientação: as Metas 1 e 2 não se aplicam a esta classe processual; nenhuma "
+                           "providência é necessária em relação a elas.")
+        elif "CUMPRIDA" in status:
+            orientation = ("Orientação: nenhuma providência é necessária em relação às metas: o processo já "
+                           "conta como julgado na Meta 1." + nao_encerrar)
+        elif "SUSPENSO" in status:
+            orientation = ("Orientação: o processo está suspenso e fica fora do cálculo das metas enquanto a "
+                           "suspensão durar; nenhuma providência é necessária em relação a elas.")
+        else:
+            orientation = ("Orientação: o processo não entra no cálculo das metas deste ano; nenhuma "
+                           "providência é necessária em relação a elas." + nao_encerrar)
+        sugestoes = [_PERGUNTA_ALGUM, "Quais as 5 últimas movimentações?", "O que a sentença decidiu?"]
+
+    partes = [orientation] if orientation else []
+    partes.append("Você também pode perguntar:\n" + "\n".join(f"- {s}" for s in sugestoes))
+    return "\n\n" + "\n\n".join(partes)
 
 
 def answer_meta_question(message: str, process: dict | None) -> str:
